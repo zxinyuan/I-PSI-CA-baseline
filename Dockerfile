@@ -18,7 +18,7 @@ COPY . .
 RUN bash scripts/setup_deps.sh
 RUN cmake -S . -B build -DCMAKE_PREFIX_PATH=/gc2pc/deps/local -DCMAKE_BUILD_TYPE=Release \
     && cmake --build build -j"$(nproc)"
-RUN bash scripts/build_circuit.sh
-RUN bash tests/run_demo.sh
+RUN bash tests/run_demo.sh --variant set --size 16
+RUN bash tests/run_demo.sh --variant bloom --size 256
 
 CMD ["/bin/bash"]

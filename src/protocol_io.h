@@ -183,23 +183,27 @@ inline BitVec BytesToBitVec(const Bytes &bytes, int nbits) {
 struct ServerState {
   SetVariant variant = SetVariant::kExplicitSet;
   int size = 0; // element count (kExplicitSet) or filter bits (kBloomFilter); must match the circuit's layout.size
+  int history_capacity = 0; // must match the circuit's layout.history_size
   bool has_prior_commitment = false;
   Bytes commitment = Bytes(kCommitmentBytes, 0);
   std::vector<Bytes> set;              // used when variant == kExplicitSet, size() <= size
   BitVec bloom_filter;                 // used when variant == kBloomFilter, length == size
-  std::vector<HistoryEntry> history;   // size() <= kHistorySize
+  std::vector<HistoryEntry> history;   // size() <= history_capacity
 
   // If `path` doesn't exist yet, creates fresh state for (default_variant,
-  // default_size) -- typically taken from the circuit's own .meta, so a
-  // brand-new state file always matches whatever circuit it will run
-  // against. If it does exist, the file's own variant/size are used as-is
-  // (the caller should cross-check them against the circuit it loaded).
-  static ServerState LoadOrCreate(const std::string &path, SetVariant default_variant, int default_size) {
+  // default_size, default_history_capacity) -- typically taken from the
+  // circuit's own .meta, so a brand-new state file always matches whatever
+  // circuit it will run against. If it does exist, the file's own
+  // variant/size/history_capacity are used as-is (the caller should
+  // cross-check them against the circuit it loaded).
+  static ServerState LoadOrCreate(const std::string &path, SetVariant default_variant, int default_size,
+                                   int default_history_capacity) {
     std::ifstream in(path);
     if (!in) {
       ServerState st;
       st.variant = default_variant;
       st.size = default_size;
+      st.history_capacity = default_history_capacity;
       if (default_variant == SetVariant::kBloomFilter) st.bloom_filter.assign(default_size, 0);
       return st;
     }
@@ -217,6 +221,7 @@ struct ServerState {
     };
     st.variant = ParseSetVariant(kv(next_line(), "variant"));
     st.size = std::stoi(kv(next_line(), "size"));
+    st.history_capacity = std::stoi(kv(next_line(), "history_capacity"));
     st.has_prior_commitment = kv(next_line(), "has_prior_commitment") == "1";
     st.commitment = HexDecodeFixed(kv(next_line(), "commitment"), kCommitmentBytes, "commitment");
     int set_size = std::stoi(kv(next_line(), "set_size"));
@@ -247,6 +252,7 @@ struct ServerState {
     if (!out) throw std::runtime_error("cannot write state file: " + path);
     out << "variant=" << SetVariantName(variant) << "\n";
     out << "size=" << size << "\n";
+    out << "history_capacity=" << history_capacity << "\n";
     out << "has_prior_commitment=" << (has_prior_commitment ? 1 : 0) << "\n";
     out << "commitment=" << HexEncode(commitment) << "\n";
     out << "set_size=" << set.size() << "\n";

@@ -72,12 +72,13 @@ int main(int argc, char **argv) {
   LoadedCircuit loaded = LoadCircuit(circuit_path);
   const CircuitLayout &layout = loaded.layout;
 
-  ServerState st = ServerState::LoadOrCreate(state_path, layout.variant, layout.size);
-  if (st.variant != layout.variant || st.size != layout.size) {
+  ServerState st = ServerState::LoadOrCreate(state_path, layout.variant, layout.size, layout.history_size);
+  if (st.variant != layout.variant || st.size != layout.size || st.history_capacity != layout.history_size) {
     fprintf(stderr,
-            "state file %s (variant=%s size=%d) does not match circuit %s (variant=%s size=%d)\n",
-            state_path.c_str(), SetVariantName(st.variant).c_str(), st.size, circuit_path.c_str(),
-            SetVariantName(layout.variant).c_str(), layout.size);
+            "state file %s (variant=%s size=%d history_capacity=%d) does not match circuit %s "
+            "(variant=%s size=%d history_size=%d)\n",
+            state_path.c_str(), SetVariantName(st.variant).c_str(), st.size, st.history_capacity,
+            circuit_path.c_str(), SetVariantName(layout.variant).c_str(), layout.size, layout.history_size);
     return 1;
   }
   if (layout.variant == SetVariant::kExplicitSet && static_cast<int>(st.set.size()) > layout.size) {
@@ -94,7 +95,7 @@ int main(int argc, char **argv) {
   Bytes new_nonce;
   FillServerInput(st, layout, in.get(), new_nonce);
 
-  RunSession(kServerParty, port, loaded.cf, in.get(), out.get());
+  int64_t comm_bytes = RunSession(kServerParty, port, loaded.cf, in.get(), out.get());
 
   bool result = out[layout.out_result_offset];
   bool key_ok = out[layout.out_key_ok_offset];
@@ -115,8 +116,8 @@ int main(int argc, char **argv) {
   }
   st.Save(state_path);
 
-  printf("result=%d key_ok=%d commitment=%s\n", result ? 1 : 0, key_ok ? 1 : 0,
-         HexEncode(commitment, kCommitmentBytes).c_str());
+  printf("result=%d key_ok=%d commitment=%s comm_bytes=%lld\n", result ? 1 : 0, key_ok ? 1 : 0,
+         HexEncode(commitment, kCommitmentBytes).c_str(), static_cast<long long>(comm_bytes));
   if (!key_ok) {
     fprintf(stderr,
             "warning: client's key commitment did not match the stored one; "

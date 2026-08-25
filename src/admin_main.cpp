@@ -1,7 +1,7 @@
 // Out-of-band administration of the server's local state file: managing the
 // set X (or Bloom filter) is the server's own business, entirely outside
 // the 2PC protocol. Usage:
-//   gc2pc_admin <state-file> init <set|bloom> <size>
+//   gc2pc_admin <state-file> init <set|bloom> <size> <history-size>
 //   gc2pc_admin <state-file> add-set <element>
 //   gc2pc_admin <state-file> add-bloom <element>
 //   gc2pc_admin <state-file> remove-bloom <element>
@@ -23,9 +23,10 @@ ServerState RequireExisting(const std::string &path) {
   if (!probe)
     throw std::runtime_error("state file " + path + " does not exist yet -- run 'init' first "
                               "(or start the server once, which auto-creates it from the circuit's .meta)");
-  // variant/size are read from the file itself; the defaults passed here
-  // are unused since LoadOrCreate only applies them when the file is missing.
-  return ServerState::LoadOrCreate(path, SetVariant::kExplicitSet, 0);
+  // variant/size/history_capacity are read from the file itself; the
+  // defaults passed here are unused since LoadOrCreate only applies them
+  // when the file is missing.
+  return ServerState::LoadOrCreate(path, SetVariant::kExplicitSet, 0, 0);
 }
 
 } // namespace
@@ -34,7 +35,7 @@ int main(int argc, char **argv) {
   if (argc < 3) {
     fprintf(stderr,
             "usage:\n"
-            "  %s <state-file> init <set|bloom> <size>\n"
+            "  %s <state-file> init <set|bloom> <size> <history-size>\n"
             "  %s <state-file> add-set <element>\n"
             "  %s <state-file> add-bloom <element>\n"
             "  %s <state-file> remove-bloom <element>\n"
@@ -48,8 +49,8 @@ int main(int argc, char **argv) {
 
   try {
     if (cmd == "init") {
-      if (argc != 5) {
-        fprintf(stderr, "usage: %s <state-file> init <set|bloom> <size>\n", argv[0]);
+      if (argc != 6) {
+        fprintf(stderr, "usage: %s <state-file> init <set|bloom> <size> <history-size>\n", argv[0]);
         return 1;
       }
       std::ifstream probe(state_path);
@@ -60,6 +61,7 @@ int main(int argc, char **argv) {
       }
       SetVariant variant = ParseSetVariant(argv[3]);
       int requested_size = std::atoi(argv[4]);
+      int history_capacity = std::atoi(argv[5]);
       int size = requested_size;
       if (variant == SetVariant::kBloomFilter) {
         size = ResolveBloomSize(requested_size);
@@ -67,9 +69,10 @@ int main(int argc, char **argv) {
           printf("note: rounded Bloom filter size up from %d to %d (must be a power of two)\n",
                  requested_size, size);
       }
-      ServerState st = ServerState::LoadOrCreate(state_path, variant, size);
+      ServerState st = ServerState::LoadOrCreate(state_path, variant, size, history_capacity);
       st.Save(state_path);
-      printf("initialized %s: variant=%s size=%d\n", state_path.c_str(), SetVariantName(variant).c_str(), size);
+      printf("initialized %s: variant=%s size=%d history_capacity=%d\n", state_path.c_str(),
+             SetVariantName(variant).c_str(), size, history_capacity);
     } else if (cmd == "add-set") {
       if (argc != 4) {
         fprintf(stderr, "usage: %s <state-file> add-set <element>\n", argv[0]);
@@ -153,6 +156,7 @@ int main(int argc, char **argv) {
     } else if (cmd == "show") {
       ServerState st = RequireExisting(state_path);
       printf("variant=%s size=%d\n", SetVariantName(st.variant).c_str(), st.size);
+      printf("history_capacity=%d\n", st.history_capacity);
       printf("has_prior_commitment=%d\n", st.has_prior_commitment ? 1 : 0);
       printf("commitment=%s\n", HexEncode(st.commitment).c_str());
       if (st.variant == SetVariant::kExplicitSet) {
@@ -164,7 +168,7 @@ int main(int argc, char **argv) {
         printf("bloom_filter: %d/%d bits set (%.1f%% density)\n", set_bits, st.size,
                st.size ? 100.0 * set_bits / st.size : 0.0);
       }
-      printf("history (%zu/%d):\n", st.history.size(), kHistorySize);
+      printf("history (%zu/%d):\n", st.history.size(), st.history_capacity);
       for (auto &e : st.history)
         printf("  nonce=%s ciphertext=%s\n", HexEncode(e.nonce).c_str(), HexEncode(e.ciphertext).c_str());
     } else {

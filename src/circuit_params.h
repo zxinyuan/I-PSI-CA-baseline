@@ -29,11 +29,14 @@ constexpr int kNonceBits = 128;
 // Width of the commitment digest (one SHA-256 compression call).
 constexpr int kCommitmentBits = 256;
 
-// Match-history capacity. Unlike the server's set representation, this
-// stays a fixed compile-time capacity; unused slots are filled with fresh
-// random values every execution (see server_main.cpp), never a fixed
-// sentinel, so they cannot collide with a real element except with
-// cryptographically negligible probability.
+// Suggested default match-history capacity for CLI tools/scripts. Like the
+// set/filter size, the history capacity actually used is a *runtime*
+// parameter (passed to gc2pc_gen_circuit, recorded in the circuit's `.meta`
+// sidecar, and echoed into the state file's history_capacity field) -- this
+// constant isn't read anywhere in ComputeLayout itself. Unused history
+// slots are filled with fresh random values every execution (see
+// server_main.cpp), never a fixed sentinel, so they cannot collide with a
+// real element except with cryptographically negligible probability.
 constexpr int kHistorySize = 16;
 
 // ---- Server set representation ----
@@ -66,7 +69,11 @@ inline std::string SetVariantName(SetVariant v) {
 // this repo's Bloom filter is exercised as a raw (variant, size, fill
 // density) benchmark point, not built from inserting a modeled real-world
 // set, so there is no target false-positive rate to optimize k against.
-constexpr int kBloomHashCount = 4;
+// At the ~50% fill density the end-to-end test uses, a k-probe lookup's
+// false-positive rate against an *unrelated* element is ~0.5^k; k=10 keeps
+// that below 0.1% so the demo's true-negative check isn't flaky, while
+// still being a small addition next to the circuit's ~700K AES/SHA gates.
+constexpr int kBloomHashCount = 10;
 
 // Independent-looking 64-bit salts, one per hash function: index_i is
 // derived from mixing (low 64 bits of y) XOR kBloomSalts[i] -- see
@@ -75,10 +82,9 @@ constexpr int kBloomHashCount = 4;
 // good bit dispersion; not security-sensitive (a Bloom filter's index
 // distribution is not itself a hardness assumption anything relies on).
 constexpr uint64_t kBloomSalts[kBloomHashCount] = {
-    0x9e3779b97f4a7c15ULL,
-    0xbf58476d1ce4e5b9ULL,
-    0x94d049bb133111ebULL,
-    0xd6e8feb86659fd93ULL,
+    0x9e3779b97f4a7c15ULL, 0xbf58476d1ce4e5b9ULL, 0x94d049bb133111ebULL, 0xd6e8feb86659fd93ULL,
+    0xff51afd7ed558ccdULL, 0xc4ceb9fe1a85ec53ULL, 0x2545f4914f6cdd1dULL, 0x87c37b91114253d5ULL,
+    0x4cf5ad432745937fULL, 0x9e3779b185ebca87ULL,
 };
 
 // Rounds a requested Bloom filter size up to the next power of two (>=2,

@@ -49,8 +49,8 @@ int main(int argc, char **argv) {
   BytesToBits(y.data(), kElementBits, in.get() + layout.client_input_base + layout.y_offset);
   BytesToBits(key.data(), kKeyBits, in.get() + layout.client_input_base + layout.sk_offset);
 
-  RunSession(kClientParty, port, loaded.cf, in.get(), out.get());
+  int64_t comm_bytes = RunSession(kClientParty, port, loaded.cf, in.get(), out.get());
 
-  printf("done (element=%s)\n", HexEncode(y).c_str());
+  printf("done (element=%s) comm_bytes=%lld\n", HexEncode(y).c_str(), static_cast<long long>(comm_bytes));
   return 0;
 }

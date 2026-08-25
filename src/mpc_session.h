@@ -44,12 +44,18 @@ inline LoadedCircuit LoadCircuit(const std::string &path) {
 }
 
 // Runs one full CMPC<2> execution as `party` (1=server, 2=client) and fills
-// `output` (length kOutputTotalBits; ignored/untouched by the library for
-// party != 1). `input` must be exactly kTotalInputBits long *for both
-// parties* (CMPC<2>::online reads the full n1+n2 range on every call) with
-// only the caller's own segment populated and the rest left false -- see
-// circuit_params.h's kClientInputBase note.
-inline void RunSession(int party, int port, emp::BristolFormat &cf, bool *input, bool *output) {
+// `output` (length layout.out_total_bits; ignored/untouched by the library
+// for party != 1). `input` must be exactly layout.total_input_bits long
+// *for both parties* (CMPC<2>::online reads the full n1+n2 range on every
+// call) with only the caller's own segment populated and the rest left
+// false -- see CircuitLayout's client_input_base note in circuit_params.h.
+//
+// Returns the number of bytes *this party sent* across the whole session
+// (setup + online), mirroring emp-agmpc's own `communication<nP>(ios)`
+// helper (test/test.h) -- NetIO's byte counter only tracks sends, so the
+// other party's own RunSession call reports its own (generally different)
+// sent-byte count; callers wanting total bytes exchanged should sum both.
+inline int64_t RunSession(int party, int port, emp::BristolFormat &cf, bool *input, bool *output) {
   using namespace emp;
   NetIOMP<kParties> io(party, port);
 #ifdef LOCALHOST
@@ -64,6 +70,8 @@ inline void RunSession(int party, int port, emp::BristolFormat &cf, bool *input,
   mpc.function_independent();
   mpc.function_dependent();
   mpc.online(input, output);
+
+  return io.count() + io2.count();
 }
 
 } // namespace gc2pc

@@ -1,7 +1,7 @@
 // Generates the Bristol-format circuit consumed by emp-agmpc's
 // BristolFormat/CMPC<2> loader (src/server_main.cpp, src/client_main.cpp).
 // Usage:
-//   gc2pc_gen_circuit <aes-bristol-path> <sha256-bristol-path> <output-path> <set|bloom> <size>
+//   gc2pc_gen_circuit <aes-bristol-path> <sha256-bristol-path> <output-path> <set|bloom> <size> <history-size>
 //
 // Approach: describe the functionality once using emp-tool's ordinary
 // Bit/Integer operator-overloading API (the same style emp-sh2pc uses),
@@ -109,8 +109,9 @@ Bit BloomMembership(const vector<Bit> &filter, const Integer &y, int index_bits)
 } // namespace
 
 int main(int argc, char **argv) {
-  if (argc != 6) {
-    fprintf(stderr, "usage: %s <aes-bristol-path> <sha256-bristol-path> <output-path> <set|bloom> <size>\n",
+  if (argc != 7) {
+    fprintf(stderr,
+            "usage: %s <aes-bristol-path> <sha256-bristol-path> <output-path> <set|bloom> <size> <history-size>\n",
             argv[0]);
     return 1;
   }
@@ -123,6 +124,11 @@ int main(int argc, char **argv) {
     fprintf(stderr, "size must be positive\n");
     return 1;
   }
+  int history_size = std::atoi(argv[6]);
+  if (history_size <= 0) {
+    fprintf(stderr, "history-size must be positive\n");
+    return 1;
+  }
   int size = requested_size;
   if (variant == SetVariant::kBloomFilter) {
     size = ResolveBloomSize(requested_size);
@@ -130,7 +136,7 @@ int main(int argc, char **argv) {
       fprintf(stderr, "note: rounded Bloom filter size up from %d to %d (must be a power of two)\n",
               requested_size, size);
   }
-  const CircuitLayout layout = ComputeLayout(variant, size, kHistorySize);
+  const CircuitLayout layout = ComputeLayout(variant, size, history_size);
 
   setup_plain_prot(true, out_path);
   {
@@ -231,8 +237,8 @@ int main(int argc, char **argv) {
     return 1;
   }
   WriteCircuitMeta(out_path, layout);
-  fprintf(stderr, "wrote %s (%s variant, size=%d): %d gates, %d wires, n1=%d n2=%d n3=%d\n",
-          out_path.c_str(), SetVariantName(variant).c_str(), size, check.num_gate, check.num_wire,
-          check.n1, check.n2, check.n3);
+  fprintf(stderr, "wrote %s (%s variant, size=%d, history_size=%d): %d gates, %d wires, n1=%d n2=%d n3=%d\n",
+          out_path.c_str(), SetVariantName(variant).c_str(), size, history_size, check.num_gate,
+          check.num_wire, check.n1, check.n2, check.n3);
   return 0;
 }
